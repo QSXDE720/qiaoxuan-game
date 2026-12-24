@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>折径</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{overflow:hidden;background:#f0f4f8}
+canvas{display:block}
+.tip{
+    position:absolute;
+    bottom:30px;
+    left:50%;
+    transform:translateX(-50%);
+    color:#556;
+    font-family:system-ui,sans-serif;
+    font-size:14px;
+    pointer-events:none;
+    text-align:center;
+}
+.btn-next{
+    position:absolute;
+    bottom:80px;
+    left:50%;
+    transform:translateX(-50%);
+    padding:10px 20px;
+    border:none;
+    background:#7799dd;
+    color:white;
+    border-radius:999px;
+    font-size:15px;
+    display:none;
+}
+</style>
+</head>
+<body>
+<div class="tip" id="tipText">点击板块切换通路，同一块板可以多次翻转</div>
+<button class="btn-next" id="nextBtn">进入下一关</button>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf0f4f8);
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(4, 6, 8);
+
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI / 2.1;
+controls.minDistance = 4;
+controls.maxDistance = 12;
+
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+scene.add(ambientLight);
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+dirLight.position.set(5, 10, 5);
+dirLight.castShadow = true;
+scene.add(dirLight);
+
+const matPath = new THREE.MeshLambertMaterial({ color: 0xeeeeee });
+const matVoid = new THREE.MeshLambertMaterial({ color: 0x444850 });
+const matGoal = new THREE.MeshLambertMaterial({ color: 0xffdd77 });
+const matPlayer = new THREE.MeshLambertMaterial({ color: 0x7799dd });
+
+let player = null;
+let goal = null;
+let tiles = [];
+let animating = false;
+let level = 1;
+let tipText = document.getElementById("tipText");
+let nextBtn = document.getElementById("nextBtn");
+
+function clearScene(){
+    for(let i=scene.children.length-1;i>=0;i--){
+        const obj = scene.children[i];
+        if(obj.isMesh) scene.remove(obj);
+    }
+    tiles = [];
+}
+
+function createLevel1(){
+    clearScene();
+    tipText.innerText = "点击中间板块，翻转通路，走到发光石碑";
+    nextBtn.style.display = "none";
+
+    const startPlat = new THREE.Mesh(new THREE.BoxGeometry(2, 0.4, 2), matPath);
+    startPlat.position.set(-3, 0, 0);
+    startPlat.receiveShadow = true;
+    startPlat.castShadow = true;
+    scene.add(startPlat);
+
+    const endPlat = new THREE.Mesh(new THREE.BoxGeometry(2, 0.4, 2), matPath);
+    endPlat.position.set(3, 0, 0);
+    endPlat.receiveShadow = true;
+    endPlat.castShadow = true;
+    scene.add(endPlat);
+
+    const tile1 = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.4, 2.2), matVoid);
+    tile1.position.set(0, 0, 0);
+    tile1.receiveShadow = true;
+    tile1.castShadow = true;
+    tile1.flipped = false;
+    tile1.canClick = true;
+    scene.add(tile1);
+    tiles.push(tile1);
+
+    goal = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.2, 6), matGoal);
+    goal.position.set(3, 1, 0);
+    scene.add(goal);
+
+    player = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 8), matPlayer);
+    player.position.set(-3, 1, 0);
+    scene.add(player);
+}
+
+function createLevel2(){
+    clearScene();
+    tipText.innerText = "顺序很重要，先点后方板块，再点前方板块";
+    nextBtn.style.display = "none";
+
+    const startPlat = new THREE.Mesh(new THREE.BoxGeometry(2, 0.4, 2), matPath);
+    startPlat.position.set(-4, 0, -2);
+    startPlat.receiveShadow = true;
+    startPlat.castShadow = true;
+    scene.add(startPlat);
+
+    const endPlat = new THREE.Mesh(new THREE.BoxGeometry(2, 0.4, 2), matPath);
+    endPlat.position.set(4, 0, 2);
+    endPlat.receiveShadow = true;
+    endPlat.castShadow = true;
+    scene.add(endPlat);
+
+    const tileA = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.4, 2.2), matVoid);
+    tileA.position.set(-1, 0, 0);
+    tileA.flipped = false;
+    tileA.canClick = true;
+    tileA.receiveShadow = true;
+    tileA.castShadow = true;
+    scene.add(tileA);
+    tiles.push(tileA);
+
+    const tileB = new THREE.Mesh(new THREE.BoxGeometry(2, 0.4, 2), matVoid);
+    tileB.position.set(2, 0, 1);
+    tileB.flipped = false;
+    tileB.canClick = true;
+    tileB.receiveShadow = true;
+    tileB.castShadow = true;
+    scene.add(tileB);
+    tiles.push(tileB);
+
+    goal = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.2, 6), matGoal);
+    goal.position.set(4, 1, 2);
+    scene.add(goal);
+
+    player = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 8), matPlayer);
+    player.position.set(-4, 1, -2);
+    scene.add(player);
+}
+
+function createLevel3(){
+    clearScene();
+    tipText.innerText = "联动旋台：点击主板块，两块会一起翻转";
+    nextBtn.style.display = "none";
+
+    const startPlat = new THREE.Mesh(new THREE.BoxGeometry(2, 0.4, 2), matPath);
+    startPlat.position.set(-5, 0, 0);
+    startPlat.receiveShadow = true;
+    startPlat.castShadow = true;
+    scene.add(startPlat);
+
+    const endPlat = new THREE.Mesh(new THREE.BoxGeometry(2, 0.4, 2), matPath);
+    endPlat.position.set(5, 0, 0);
+    endPlat.receiveShadow = true;
+    endPlat.castShadow = true;
+    scene.add(endPlat);
+
+    const tileMain = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.4, 2.2), matVoid);
+    tileMain.position.set(-1.5, 0, 0);
+    tileMain.flipped = false;
+    tileMain.canClick = true;
+    tileMain.receiveShadow = true;
+    tileMain.castShadow = true;
+    scene.add(tileMain);
+
+    const tileLink = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.4, 2.2), matVoid);
+    tileLink.position.set(2, 0, 0);
+    tileLink.flipped = false;
+    tileLink.canClick = false;
+    tileLink.receiveShadow = true;
+    tileLink.castShadow = true;
+    scene.add(tileLink);
+
+    tiles.push(tileMain, tileLink);
+
+    goal = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.2, 6), matGoal);
+    goal.position.set(5, 1, 0);
+    scene.add(goal);
+
+    player = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 8), matPlayer);
+    player.position.set(-5, 1, 0);
+    scene.add(player);
+}
+
+function createLevel4(){
+    clearScene();
+    tipText.innerText = "歧路转盘：反复点击切换方向，选对通路";
+    nextBtn.style.display = "none";
+
+    const startPlat = new THREE.Mesh(new THREE.BoxGeometry(2, 0.4, 2), matPath);
+    startPlat.position.set(-5, 0, 0);
+    startPlat.receiveShadow = true;
+    startPlat.castShadow = true;
+    scene.add(startPlat);
+
+    const rightPlat = new THREE.Mesh(new THREE.BoxGeometry(2, 0.4, 2), matVoid);
+    rightPlat.position.set(0, 0, 3);
+    rightPlat.receiveShadow = true;
+    rightPlat.castShadow = true;
+    scene.add(rightPlat);
+
+    const endPlat = new THREE.Mesh(new THREE.BoxGeometry(2, 0.4, 2), matPath);
+    endPlat.position.set(5, 0, 0);
+    endPlat.receiveShadow = true;
+    endPlat.castShadow = true;
+    scene.add(endPlat);
+
+    const tileSwitch = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.4, 2.4), matVoid);
+    tileSwitch.position.set(-1, 0, 0);
+    tileSwitch.state = 0;
+    tileSwitch.canClick = true;
+    tileSwitch.receiveShadow = true;
+    tileSwitch.castShadow = true;
+    scene.add(tileSwitch);
+    tiles.push(tileSwitch);
+
+    goal = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.2, 6), matGoal);
+    goal.position.set(5, 1, 0);
+    scene.add(goal);
+
+    player = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 8), matPlayer);
+    player.position.set(-5, 1, 0);
+    scene.add(player);
+}
+
+function flipTile(tile, callback){
+    if(animating) return;
+    animating = true;
+    const list = [];
+    if(level === 3 && tile === tiles[0]){
+        list.push(tiles[0], tiles[1]);
+    }else{
+        list.push(tile);
+    }
+
+    let count = 0;
+    list.forEach(t => {
+        if(level === 4 && t === tiles[0]){
+            t.state = (t.state + 1) % 3;
+            if(t.state === 0) t.material = matVoid;
+            else t.material = matPath;
+        }else{
+            t.material = t.flipped ? matVoid : matPath;
+            t.flipped = !t.flipped;
+        }
+        const targetRot = t.rotation.y + Math.PI / 2;
+        const startRot = t.rotation.y;
+        const dur = 350;
+        const startT = performance.now();
+
+        function animateFlip(timestamp){
+            const progress = Math.min(1, (timestamp - startT) / dur);
+            const eased = 1 - Math.pow(1 - progress, 3);
+            t.rotation.y = startRot + (targetRot - startRot) * eased;
+            if(progress < 1){
+                requestAnimationFrame(animateFlip);
+            }else{
+                count++;
+                if(count >= list.length){
+                    animating = false;
+                    if(callback) callback();
+                }
+            }
+        }
+        requestAnimationFrame(animateFlip);
+    })
+}
+
+function checkWin(){
+    if(level === 1){
+        if(tiles[0].flipped){
+            movePlayer(player.position.clone(), new THREE.Vector3(3,1,0), ()=>{
+                tipText.innerText = "第一关通关！";
+                nextBtn.style.display = "block";
+            })
+        }
+    }else if(level === 2){
+        if(tiles[0].flipped && tiles[1].flipped){
+            movePlayer(player.position.clone(), new THREE.Vector3(4,1,2), ()=>{
+                tipText.innerText = "第二关通关！";
+                nextBtn.style.display = "block";
+            })
+        }
+    }else if(level === 3){
+        if(tiles[0].flipped && tiles[1].flipped){
+            movePlayer(player.position.clone(), new THREE.Vector3(5,1,0), ()=>{
+                tipText.innerText = "第三关通关！";
+                nextBtn.style.display = "block";
+            })
+        }
+    }else if(level === 4){
+        if(tiles[0].state === 2){
+            movePlayer(player.position.clone(), new THREE.Vector3(5,1,0), ()=>{
+                tipText.innerText = "第四关通关！";
+            })
+        }
+    }
+}
+
+function movePlayer(from, to, onEnd){
+    animating = true;
+    const dur = 800;
+    const startT = performance.now();
+    function move(t){
+        const progress = Math.min(1, (t - startT) / dur);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        player.position.lerpVectors(from, to, eased);
+        if(progress < 1){
+            requestAnimationFrame(move);
+        }else{
+            animating = false;
+            if(onEnd) onEnd();
+        }
+    }
+    requestAnimationFrame(move);
+}
+
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+window.addEventListener('pointerdown', (e) => {
+    if (animating) return;
+    pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+    pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(tiles);
+    if (hits.length > 0 && hits[0].object.canClick) {
+        flipTile(hits[0].object, checkWin);
+    }
+});
+
+nextBtn.onclick = () => {
+    level++;
+    if(level === 2) createLevel2();
+    else if(level === 3) createLevel3();
+    else if(level === 4) createLevel4();
+}
+
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+createLevel1();
+
+function render(){
+    requestAnimationFrame(render);
+    controls.update();
+    if(goal){
+        goal.material.color.setHSL(0.12, 0.7, 0.55 + Math.sin(performance.now() * 0.003) * 0.08);
+    }
+    renderer.render(scene, camera);
+}
+render();
+</script>
+</body>
+</html>
